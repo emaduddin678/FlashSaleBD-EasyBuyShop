@@ -1,0 +1,32 @@
+Great question! Here's my honest recommendation:
+
+**Don't copy FootwearBD. Start fresh with a simple structure.**
+
+Here's why:
+
+FootwearBD has Redux, TypeScript, shadcn/ui, complex cart system, wishlist, account pages, PDP tabs, size selectors, etc. If you copy it, you'll spend more time *removing* things than building. The mental overhead isn't worth it for a simple flash sale site.
+
+---
+
+**What your NV Store-style site actually needs:**
+
+```
+Simple structure (no Redux, no TypeScript, plain Next.js + Tailwind):
+
+Pages:
+/ → Homepage (hero + flash products grid)
+/shop → All products (with category filter tabs)
+/shop/[category] → Category page
+/track → Order tracking
+
+That's it. No cart page, no account, no wishlist.
+```
+
+**Core flow:**
+```
+Browse product → Click "Order Now" → Checkout Modal → Done
+```
+
+Just like NV Store's modal checkout in Image 1.
+
+---
