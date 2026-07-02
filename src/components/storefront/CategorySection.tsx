@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { categories } from "../../lib/mockData";
 
 export default function CategorySection() {
@@ -13,8 +14,9 @@ export default function CategorySection() {
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           {categories.map((cat) => (
-            <button
+            <Link
               key={cat.id}
+              href={`/shop/${cat.id}`}
               className={`group relative bg-gradient-to-br ${cat.gradient} rounded-2xl p-6 flex flex-col items-center justify-center gap-3 transition-all duration-150 hover:scale-105 cursor-pointer border-0 text-white`}
               style={{
                 minHeight: "160px",
@@ -26,7 +28,7 @@ export default function CategorySection() {
                 <p className="font-bold text-sm">{cat.name}</p>
                 <p className="text-white/70 text-xs mt-0.5">{cat.count} items</p>
               </div>
-            </button>
+            </Link>
           ))}
         </div>
       </div>

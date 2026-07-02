@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import ProductCard from "./ProductCard";
-import { flashSaleProducts } from "../../lib/mockData";
+import { ProductGridSkeleton } from "../ui/Skeleton";
+import { flashSaleProducts, type Product } from "../../lib/mockData";
+import { fetchFlashSaleProducts } from "../../lib/api/products";
 import { colors } from "../../lib/colors";
 
 function useCountdown(initialSecs = 14580) {
@@ -22,6 +25,25 @@ function useCountdown(initialSecs = 14580) {
 
 export default function FlashSaleSection() {
   const timer = useCountdown(14580);
+  const [products, setProducts] = useState<Product[]>(flashSaleProducts);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchFlashSaleProducts(10)
+      .then((real) => {
+        if (!cancelled && real.length > 0) setProducts(real);
+      })
+      .catch(() => {
+        // backend unavailable — keep the mock fallback already in state
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <section className="py-10 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
@@ -30,9 +52,9 @@ export default function FlashSaleSection() {
         <h2 className="text-2xl font-bold" style={{ color: "#1A1A2E" }}>
           ⚡ Flash Sales
         </h2>
-        <button className="text-sm font-semibold" style={{ color: colors.brand }}>
+        <Link href="/shop" className="text-sm font-semibold" style={{ color: colors.brand }}>
           View All →
-        </button>
+        </Link>
       </div>
 
       <div className="flex items-center gap-2 mb-6">
@@ -46,11 +68,15 @@ export default function FlashSaleSection() {
       </div>
 
       {/* Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
-        {flashSaleProducts.map((product) => (
-          <ProductCard key={product.id} product={product} />
-        ))}
-      </div>
+      {loading ? (
+        <ProductGridSkeleton count={10} />
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
+          {products.map((product) => (
+            <ProductCard key={product.id} product={product} />
+          ))}
+        </div>
+      )}
     </section>
   );
 }

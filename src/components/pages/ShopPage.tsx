@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { SlidersHorizontal } from "lucide-react";
@@ -11,8 +11,10 @@ import CheckoutModal from "../storefront/CheckoutModal";
 import ProductCard from "../storefront/ProductCard";
 import PriceRangeSlider from "../storefront/PriceRangeSlider";
 import CategoryAccordion from "../storefront/CategoryAccordion";
-import { categories, type Product } from "../../lib/mockData";
+import { ProductGridSkeleton } from "../ui/Skeleton";
+import { categories, products as mockProducts, type Product } from "../../lib/mockData";
 import { getCategoryPageMeta, getProducts, resolveCategoryLink } from "../../lib/getProducts";
+import { fetchAllActiveProducts } from "../../lib/api/products";
 import { colors } from "../../lib/colors";
 
 const PRICE_BOUNDS = { min: 0, max: 10000 };
@@ -45,6 +47,26 @@ export default function ShopPage({ categorySlug }: ShopPageProps) {
       : categoryLabel
         ? `${categoryLabel} - ${bucketMeta?.name ?? ""}`
         : "All Products";
+
+  const [sourceProducts, setSourceProducts] = useState<Product[]>(mockProducts);
+  const [productsLoading, setProductsLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchAllActiveProducts(100)
+      .then((real) => {
+        if (!cancelled && real.length > 0) setSourceProducts(real);
+      })
+      .catch(() => {
+        // backend unavailable — keep the mock fallback already in state
+      })
+      .finally(() => {
+        if (!cancelled) setProductsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const [priceDraft, setPriceDraft] = useState({ min: minPrice, max: maxPrice });
   const [syncedPrice, setSyncedPrice] = useState({ min: minPrice, max: maxPrice });
@@ -110,8 +132,8 @@ export default function ShopPage({ categorySlug }: ShopPageProps) {
   };
 
   const filteredProducts = useMemo(
-    () => getProducts({ category: categorySlug, minPrice, maxPrice, inStock, sort }),
-    [categorySlug, minPrice, maxPrice, inStock, sort]
+    () => getProducts({ category: categorySlug, minPrice, maxPrice, inStock, sort }, sourceProducts),
+    [categorySlug, minPrice, maxPrice, inStock, sort, sourceProducts]
   );
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
@@ -228,7 +250,9 @@ export default function ShopPage({ categorySlug }: ShopPageProps) {
 
             {/* Product grid */}
             <div className="flex-1">
-              {pageProducts.length > 0 ? (
+              {productsLoading ? (
+                <ProductGridSkeleton count={12} />
+              ) : pageProducts.length > 0 ? (
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                   {pageProducts.map((product) => (
                     <ProductCard key={product.id} product={product} />

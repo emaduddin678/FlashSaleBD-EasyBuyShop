@@ -11,10 +11,11 @@ import TrackingTimeline from "../storefront/tracking/TrackingTimeline"
 import TrackingMap from "../storefront/tracking/TrackingMap"
 import TrackingOrderSummary from "../storefront/tracking/TrackingOrderSummary"
 import TrackingFAQ from "../storefront/tracking/TrackingFAQ"
+import { trackOrder } from "../../lib/api/orders"
 import {
   STATUS_CONFIG,
-  getMockOrder,
   mapStoredOrderToMockOrder,
+  mapTrackResultToMockOrder,
   formatDateShort,
   type MockOrder,
   type StoredOrder,
@@ -41,10 +42,11 @@ export default function OrderTrackingPage() {
     setError(false)
     setSearched(true)
 
-    await new Promise((resolve) => setTimeout(resolve, 700))
-
     let result: MockOrder | null = null
 
+    // Same-session lookup first — the order was just placed in this browser,
+    // so sessionStorage has the full detail (including PII/pricing) the
+    // public tracking endpoint below deliberately omits.
     try {
       const raw = sessionStorage.getItem("lastOrder")
       if (raw) {
@@ -60,7 +62,12 @@ export default function OrderTrackingPage() {
     }
 
     if (!result) {
-      result = getMockOrder(orderId)
+      try {
+        const { payload } = await trackOrder(orderId.trim())
+        result = mapTrackResultToMockOrder(payload)
+      } catch {
+        result = null
+      }
     }
 
     setLoading(false)

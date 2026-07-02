@@ -15,10 +15,10 @@ export function isParentCategory(value?: string): value is Product["parentCatego
   return !!value && PARENT_CATEGORY_IDS.includes(value);
 }
 
-export function getProducts(filters: ProductFilters = {}): Product[] {
+export function getProducts(filters: ProductFilters = {}, source: Product[] = products): Product[] {
   const { category, minPrice, maxPrice, inStock, sort } = filters;
 
-  const list = products.filter((p) => {
+  const list = source.filter((p) => {
     if (category && p.category !== category && p.parentCategory !== category) return false;
     if (minPrice !== undefined && p.price < minPrice) return false;
     if (maxPrice !== undefined && p.price > maxPrice) return false;

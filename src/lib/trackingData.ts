@@ -244,6 +244,64 @@ export interface StoredOrder {
   items: { id: number; name: string; price: number; size?: string; quantity: number }[]
 }
 
+// ── Real backend order tracking ──────────────────────────────────────────────
+// The public GET /api/orders/track/:orderId endpoint deliberately returns no
+// customer PII or pricing (by design — anyone with an order ID can look it
+// up). Placeholder "—"/0 values fill the fields it doesn't return, mirroring
+// the same constraint Footwear's and FashionHub's own tracking pages hit.
+
+export interface BackendTrackResult {
+  orderId: string
+  status: string
+  timeline: { action: string; note?: string; at: string }[]
+  shipping: { estimatedDelivery?: string }
+  items: { productName: string; quantity: number }[]
+  createdAt: string
+}
+
+const BACKEND_TO_DISPLAY_STATUS: Record<string, OrderStatus> = {
+  pending: "order_placed",
+  confirmed: "payment_confirmed",
+  processing: "being_packed",
+  shipped: "shipped",
+  delivered: "delivered",
+  cancelled: "cancelled",
+  refunded: "cancelled",
+}
+
+export function mapTrackResultToMockOrder(result: BackendTrackResult): MockOrder {
+  const status = BACKEND_TO_DISPLAY_STATUS[result.status] ?? "order_placed"
+  const estimatedDelivery =
+    result.shipping?.estimatedDelivery ?? addDays(result.createdAt, 3)
+
+  return {
+    orderId: result.orderId,
+    status,
+    placedAt: result.createdAt,
+    estimatedDelivery,
+    customer: { name: "—", phone: "—", address: "—", city: "—" },
+    delivery: {
+      type: "home",
+      speed: "standard",
+      charge: 0,
+      agentName: "—",
+      agentPhone: "—",
+    },
+    payment: { method: "cod", amount: 0 },
+    items: result.items.map((item, i) => ({
+      id: i,
+      name: item.productName,
+      brand: "FlashSale",
+      quantity: item.quantity,
+      price: 0,
+      originalPrice: 0,
+      image: `https://picsum.photos/seed/order-item-${i}/200/200`,
+    })),
+    pricing: { subtotal: 0, delivery: 0, discount: 0, total: 0 },
+    timeline: buildTimeline(status, result.createdAt),
+  }
+}
+
 export function mapStoredOrderToMockOrder(stored: StoredOrder): MockOrder {
   const status: OrderStatus = "order_placed"
 

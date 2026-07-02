@@ -6,6 +6,8 @@ import { RiCloseLine, RiSubtractLine, RiAddLine, RiLoader4Line } from "@remixico
 import { useAppDispatch, useAppSelector } from "../../store/hooks";
 import { closeCheckout, addToCart } from "../../store/cartSlice";
 import { colors } from "../../lib/colors";
+import { createOrder, type CreateOrderPayload } from "../../lib/api/orders";
+import type { StoredOrder } from "../../lib/trackingData";
 
 type DeliveryZone = "inside" | "outside";
 
@@ -14,9 +16,15 @@ const DELIVERY_FEES: Record<DeliveryZone, number> = {
   outside: 100,
 };
 
-function randomOrderId() {
-  return "FS-" + Math.random().toString(36).slice(2, 8).toUpperCase();
-}
+type PaymentMethod = "cod" | "bkash" | "nagad" | "rocket" | "card";
+
+const PAYMENT_METHODS: { id: PaymentMethod; label: string; apiMethod: CreateOrderPayload["payment"]["method"] }[] = [
+  { id: "cod", label: "Cash on Delivery", apiMethod: "cash_on_delivery" },
+  { id: "bkash", label: "bKash", apiMethod: "bkash" },
+  { id: "nagad", label: "Nagad", apiMethod: "nagad" },
+  { id: "rocket", label: "Rocket", apiMethod: "rocket" },
+  { id: "card", label: "Card", apiMethod: "card" },
+];
 
 export default function CheckoutModal() {
   const dispatch = useAppDispatch();
@@ -27,12 +35,14 @@ export default function CheckoutModal() {
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [zone, setZone] = useState<DeliveryZone>("inside");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
   const [coupon, setCoupon] = useState("");
   const [couponApplied, setCouponApplied] = useState(false);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [orderId, setOrderId] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState("");
   const overlayRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -42,11 +52,13 @@ export default function CheckoutModal() {
       setPhone("");
       setAddress("");
       setZone("inside");
+      setPaymentMethod("cod");
       setCoupon("");
       setCouponApplied(false);
       setLoading(false);
       setSuccess(false);
       setErrors({});
+      setSubmitError("");
     }
   }, [isCheckoutOpen]);
 
@@ -77,12 +89,68 @@ export default function CheckoutModal() {
     const errs = validate();
     if (Object.keys(errs).length > 0) { setErrors(errs); return; }
     setErrors({});
+    setSubmitError("");
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 1600));
-    dispatch(addToCart({ product: selectedProduct!, quantity: qty }));
-    setOrderId(randomOrderId());
-    setLoading(false);
-    setSuccess(true);
+
+    const product = selectedProduct!;
+    const city = zone === "inside" ? "Dhaka" : "Outside Dhaka";
+    const paymentApiMethod = PAYMENT_METHODS.find((m) => m.id === paymentMethod)!.apiMethod;
+
+    const payload: CreateOrderPayload = {
+      customer: {
+        name: name.trim(),
+        phone: phone.trim(),
+        shippingAddress: {
+          street: address.trim(),
+          city,
+          state: city,
+          country: "Bangladesh",
+        },
+      },
+      items: [
+        {
+          productId: /^[0-9a-fA-F]{24}$/.test(product.id) ? product.id : undefined,
+          productName: product.name,
+          quantity: qty,
+          unitPrice: product.price,
+          totalPrice: subtotal,
+        },
+      ],
+      pricing: {
+        subtotal,
+        discountAmount: discount || undefined,
+        couponCode: couponApplied ? coupon.trim().toUpperCase() : undefined,
+        shippingCost: deliveryFee,
+        total,
+      },
+      payment: { method: paymentApiMethod },
+      source: "website",
+    };
+
+    try {
+      const result = await createOrder(payload);
+      const realOrderId = result.payload.orderId;
+
+      const [firstName, ...rest] = name.trim().split(" ");
+      const stored: StoredOrder = {
+        orderId: realOrderId,
+        placedAt: new Date().toISOString(),
+        customer: { firstName: firstName ?? name.trim(), lastName: rest.join(" "), phone: phone.trim() },
+        delivery: { address: address.trim(), city, type: "home", speed: "standard" },
+        payment: { method: paymentMethod },
+        pricing: { subtotal, deliveryCharge: deliveryFee, discount, total },
+        items: [{ id: 1, name: product.name, price: product.price, quantity: qty }],
+      };
+      sessionStorage.setItem("lastOrder", JSON.stringify(stored));
+
+      dispatch(addToCart({ product, quantity: qty }));
+      setOrderId(realOrderId);
+      setSuccess(true);
+    } catch {
+      setSubmitError("Couldn't place your order — please check your connection and try again.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   function handleApplyCoupon() {
@@ -299,7 +367,34 @@ export default function CheckoutModal() {
                   ))}
                 </div>
               </div>
+
+              {/* Payment method */}
+              <div>
+                <p className="text-xs text-gray-500 mb-2">Payment Method</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {PAYMENT_METHODS.map((m) => (
+                    <button
+                      key={m.id}
+                      onClick={() => setPaymentMethod(m.id)}
+                      className="py-2 px-2 rounded-xl border text-xs font-semibold transition-all duration-150"
+                      style={{
+                        borderColor: paymentMethod === m.id ? colors.brand : "#e5e7eb",
+                        color: paymentMethod === m.id ? colors.brand : "#6b7280",
+                        backgroundColor: paymentMethod === m.id ? "#FFF1F2" : "white",
+                      }}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
+
+            {submitError && (
+              <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-600">
+                {submitError}
+              </p>
+            )}
 
             {/* Submit */}
             <button
